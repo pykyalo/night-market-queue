@@ -1,0 +1,26 @@
+[tool.poetry]
+name = "night-market-queue"
+version = "0.1.0"
+description = "A lightweight web tool for night market queue management"
+authors = ["Developer <dev@example.com>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+django = "^5.1.0"
+djangorestframework = "^3.15.1"
+dj-database-url = "^2.2.0"
+psycopg2-binary = "^2.9.11"
+gunicorn = "^22.0.0"
+python-dotenv = "^1.0.1"
+django-cors-headers = "^4.4.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"
+pytest-django = "^4.8.0"
+black = "^24.0.0"
+flake8 = "^7.0.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

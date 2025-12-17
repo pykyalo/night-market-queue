@@ -1,0 +1,209 @@
+{% extends 'queue_system/base.html' %}
+
+{% block title %}Queue Status - {{ ticket.id }}{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto">
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <div class="text-center mb-6">
+            <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-blue-100 mb-4">
+                <i data-lucide="ticket" class="w-8 h-8 text-blue-600"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-gray-800">Queue Status</h2>
+            <p class="text-gray-600 mt-1">{{ ticket.vendor.name }}</p>
+        </div>
+
+        <div class="space-y-4">
+            <div class="bg-gray-50 rounded-lg p-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="text-center">
+                        <p class="text-sm text-gray-500">Your Position</p>
+                        <p class="text-3xl font-bold text-blue-600">#{{ ticket.position }}</p>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-sm text-gray-500">Estimated Wait</p>
+                        <p class="text-3xl font-bold text-green-600">{{ ticket.estimated_wait_time }}m</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-l-4 border-blue-500 pl-4">
+                <h3 class="font-semibold text-gray-800">Ticket Details</h3>
+                <div class="mt-2 space-y-1 text-sm text-gray-600">
+                    <p><strong>Ticket ID:</strong> {{ ticket.id }}</p>
+                    <p><strong>Status:</strong> 
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                            {% if ticket.status == 'waiting' %}bg-yellow-100 text-yellow-800
+                            {% elif ticket.status == 'called' %}bg-green-100 text-green-800
+                            {% elif ticket.status == 'served' %}bg-blue-100 text-blue-800
+                            {% else %}bg-red-100 text-red-800{% endif %}">
+                            {{ ticket.get_status_display }}
+                        </span>
+                    </p>
+                    {% if ticket.customer_name %}
+                    <p><strong>Name:</strong> {{ ticket.customer_name }}</p>
+                    {% endif %}
+                    <p><strong>Joined:</strong> {{ ticket.created_at|date:"M d, Y g:i A" }}</p>
+                </div>
+            </div>
+
+            {% if ticket.status == 'waiting' %}
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <div class="flex items-start">
+                    <i data-lucide="info" class="w-5 h-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0"></i>
+                    <div>
+                        <p class="text-blue-800 font-medium">You're in the queue!</p>
+                        <p class="text-blue-700 text-sm mt-1">
+                            We'll update your status automatically. Keep this page open or bookmark it to check back later.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            {% elif ticket.status == 'called' %}
+            <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+                <div class="flex items-start">
+                    <i data-lucide="bell" class="w-5 h-5 text-green-600 mt-0.5 mr-3 flex-shrink-0"></i>
+                    <div>
+                        <p class="text-green-800 font-medium">You've been called!</p>
+                        <p class="text-green-700 text-sm mt-1">
+                            Please proceed to {{ ticket.vendor.name }} now.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            {% elif ticket.status == 'served' %}
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <div class="flex items-start">
+                    <i data-lucide="check-circle" class="w-5 h-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0"></i>
+                    <div>
+                        <p class="text-blue-800 font-medium">Order completed!</p>
+                        <p class="text-blue-700 text-sm mt-1">
+                            Thank you for using the Night Market Queue system.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="flex space-x-3 pt-4">
+                <button 
+                    onclick="refreshStatus()"
+                    class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition-colors flex items-center justify-center"
+                    id="refreshBtn"
+                >
+                    <i data-lucide="refresh-cw" class="w-4 h-4 mr-2"></i>
+                    Refresh Status
+                </button>
+                
+                <a 
+                    href="/"
+                    class="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-700 font-medium py-2 px-4 rounded-md transition-colors text-center"
+                >
+                    Back to Home
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Current Queue Display -->
+    <div class="mt-6 bg-white rounded-lg shadow-md p-6">
+        <h3 class="text-lg font-semibold text-gray-800 mb-4">Current Queue at {{ ticket.vendor.name }}</h3>
+        <div id="queueDisplay">
+            <div class="flex items-center justify-center py-4">
+                <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                <span class="ml-2 text-gray-600">Loading queue...</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ticketId = '{{ ticket.id }}';
+const vendorId = {{ ticket.vendor.id }};
+
+async function refreshStatus() {
+    const refreshBtn = document.getElementById('refreshBtn');
+    const originalText = refreshBtn.innerHTML;
+    
+    refreshBtn.innerHTML = '<div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>Refreshing...';
+    refreshBtn.disabled = true;
+    
+    try {
+        // Refresh the page to get updated status
+        window.location.reload();
+    } catch (error) {
+        console.error('Error refreshing status:', error);
+        refreshBtn.innerHTML = originalText;
+        refreshBtn.disabled = false;
+    }
+}
+
+async function loadQueueStatus() {
+    try {
+        const response = await fetch(`/api/vendor/${vendorId}/queue/`);
+        const data = await response.json();
+        
+        if (response.ok) {
+            const queueDisplay = document.getElementById('queueDisplay');
+            
+            if (data.queue.length === 0) {
+                queueDisplay.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        <i data-lucide="users" class="w-8 h-8 mx-auto mb-2 text-gray-400"></i>
+                        <p>No one in queue</p>
+                    </div>
+                `;
+            } else {
+                const queueHTML = data.queue.map((ticket, index) => {
+                    const isCurrentUser = ticket.id === ticketId;
+                    const cardClass = isCurrentUser 
+                        ? 'bg-blue-100 border-blue-300 border-2' 
+                        : 'bg-gray-50 border-gray-200 border';
+                    
+                    return `
+                        <div class="${cardClass} rounded-lg p-3 flex items-center justify-between">
+                            <div class="flex items-center space-x-3">
+                                <span class="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-medium">
+                                    ${ticket.position}
+                                </span>
+                                <div>
+                                    <p class="font-medium text-gray-800">
+                                        ${ticket.customer_name || 'Anonymous'}
+                                        ${isCurrentUser ? '<span class="text-blue-600 text-sm">(You)</span>' : ''}
+                                    </p>
+                                    <p class="text-xs text-gray-500">~${ticket.estimated_wait_time} min wait</p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                
+                queueDisplay.innerHTML = `
+                    <div class="space-y-2">
+                        <p class="text-sm text-gray-600 mb-3">${data.queue.length} people in queue</p>
+                        ${queueHTML}
+                    </div>
+                `;
+            }
+            
+            lucide.createIcons();
+        }
+    } catch (error) {
+        console.error('Error loading queue status:', error);
+        document.getElementById('queueDisplay').innerHTML = `
+            <div class="text-center py-4 text-red-500">
+                <p>Error loading queue status</p>
+            </div>
+        `;
+    }
+}
+
+// Load queue status on page load
+document.addEventListener('DOMContentLoaded', loadQueueStatus);
+
+// Auto-refresh every 30 seconds
+setInterval(loadQueueStatus, 30000);
+</script>
+{% endblock %}

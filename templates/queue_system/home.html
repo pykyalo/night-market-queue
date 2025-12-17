@@ -1,0 +1,851 @@
+{% extends 'queue_system/base.html' %}
+
+{% block title %}Night Market Queue - Join a Queue{% endblock %}
+
+{% block content %}
+<div class="flex h-screen bg-gray-100">
+    <!-- Main Content Area -->
+    <div class="flex-1 overflow-y-auto p-4 md:p-6" id="mainContent">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-4">🌙 Night Market Queue</h1>
+            <p class="text-lg text-gray-600">Join a vendor queue and track your position</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8">
+            {% for vendor in vendors %}
+            <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl p-6 md:p-8 hover:shadow-2xl hover:scale-105 transition-all duration-300 border border-white/20">
+                <div class="flex items-start justify-between mb-4">
+                    <div>
+                        <h3 class="text-xl font-semibold text-gray-800 cursor-pointer hover:text-blue-600 transition-colors" 
+                            onclick="scrollToVendor('{{ vendor.name }}')" 
+                            title="Click to view this vendor's tickets in live board">
+                            {{ vendor.name }}
+                        </h3>
+                        {% if vendor.description %}
+                        <p class="text-gray-600 text-sm mt-1">{{ vendor.description }}</p>
+                        {% endif %}
+                    </div>
+                    <span class="bg-gray-800 text-white text-xs font-medium px-4 py-2 rounded-full cursor-pointer hover:bg-gray-700 transition-all duration-200 shadow-sm" 
+                          onclick="scrollToVendor('{{ vendor.name }}')"
+                          title="Click to view this vendor's tickets in live board">
+                        {{ vendor.queue_count }} in queue
+                    </span>
+                </div>
+                
+                <div class="space-y-3">
+                    <div>
+                        <input 
+                            type="text" 
+                            id="name-{{ vendor.id }}" 
+                            placeholder="Your name (required)"
+                            class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50/50 backdrop-blur-sm"
+                        >
+                        <div id="error-{{ vendor.id }}" class="hidden text-red-500 text-xs mt-2 ml-2"></div>
+                    </div>
+                    
+                    <button 
+                        onclick="joinQueue({{ vendor.id }})"
+                        class="w-full bg-gray-900 hover:bg-gray-800 text-white font-medium py-4 px-6 rounded-xl transition-all duration-200 flex items-center justify-center shadow-md hover:shadow-lg"
+                    >
+                        <i data-lucide="users" class="w-5 h-5 mr-2"></i>
+                        Join Queue
+                    </button>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-span-full text-center py-12">
+                <i data-lucide="store" class="w-16 h-16 mx-auto text-gray-400 mb-4"></i>
+                <p class="text-gray-500 text-lg">No vendors available at the moment.</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Check Queue Status Section -->
+        <div class="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl p-8 mt-12 border border-white/20">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                <div class="w-3 h-3 bg-gray-400 rounded-full mr-3 animate-pulse"></div>
+                Check Your Queue Status
+            </h2>
+            <div class="flex gap-4">
+                <input 
+                    type="text" 
+                    id="ticketIdInput" 
+                    placeholder="Enter your ticket ID"
+                    class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-400 focus:border-transparent transition-all duration-200 bg-gray-50/50 backdrop-blur-sm"
+                >
+                <button 
+                    onclick="checkQueueStatus()" 
+                    class="px-8 py-3 bg-gray-900 hover:bg-gray-800 text-white rounded-xl transition-all duration-200 font-medium shadow-md hover:shadow-lg"
+                >
+                    Check Status
+                </button>
+            </div>
+            <div id="statusResult" class="mt-6"></div>
+        </div>
+    </div>
+
+    <!-- Live Board Panel -->
+    <div id="liveBoardPanel" class="hidden lg:block w-96 bg-gray-700 text-white shadow-xl transition-all duration-300 rounded-l-2xl">
+        <div class="p-6">
+            <!-- Header -->
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center space-x-2">
+                    <div class="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
+                    <h2 class="text-xl font-bold text-green-400">LIVE QUEUE BOARD</h2>
+                </div>
+                <button onclick="toggleLiveBoard()" class="text-gray-400 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <!-- Statistics -->
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-gray-800 rounded-lg p-3 text-center">
+                    <div class="text-2xl font-bold text-blue-400" id="totalTickets">0</div>
+                    <div class="text-xs text-gray-400">ACTIVE TICKETS</div>
+                </div>
+                <div class="bg-gray-800 rounded-lg p-3 text-center">
+                    <div class="text-2xl font-bold text-green-400" id="nowServing">0</div>
+                    <div class="text-xs text-gray-400">NOW SERVING</div>
+                </div>
+            </div>
+            
+            <!-- Active Tickets -->
+            <div class="mb-4">
+                <h3 class="text-sm font-semibold text-gray-300 mb-3">ACTIVE TICKETS</h3>
+                <div id="activeTicketsList" class="space-y-2 max-h-96 overflow-y-auto">
+                    <!-- Tickets will be loaded here -->
+                </div>
+            </div>
+            
+            <!-- Admin Controls -->
+            <div class="border-t border-gray-700 pt-4">
+                <h3 class="text-sm font-semibold text-gray-300 mb-3">ADMIN CONTROLS</h3>
+                <div class="space-y-2">
+                    <button onclick="refreshLiveBoard()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 rounded text-sm transition-colors">
+                        <i data-lucide="refresh-cw" class="w-4 h-4 inline mr-1"></i> Refresh
+                    </button>
+                    <button onclick="toggleAutoRefresh()" id="autoRefreshBtn" class="w-full bg-gray-600 hover:bg-gray-700 text-white py-2 px-3 rounded text-sm transition-colors">
+                        <i data-lucide="play" class="w-4 h-4 inline mr-1"></i> Auto-Refresh: OFF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Toggle Button for hidden panel -->
+    <button id="showLiveBoardBtn" onclick="toggleLiveBoard()" class="fixed right-6 top-6 bg-gray-900 text-white p-3 rounded-full shadow-lg hover:bg-gray-800 transition-all duration-300 hidden">
+        <i data-lucide="monitor" class="w-5 h-5"></i>
+    </button>
+</div>
+
+<!-- Ticket Detail Modal -->
+<div id="ticketModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-lg p-6 w-96 max-w-90vw">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-semibold">Ticket Details</h3>
+            <button onclick="closeTicketModal()" class="text-gray-400 hover:text-gray-600">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+        <div id="ticketDetails">
+            <!-- Ticket details will be loaded here -->
+        </div>
+    </div>
+</div>
+
+<!-- Queue Success Modal -->
+<div id="queueSuccessModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-lg p-6 w-96 max-w-90vw">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-semibold text-green-600">🎉 Successfully Joined Queue!</h3>
+            <button onclick="closeQueueSuccessModal()" class="text-gray-400 hover:text-gray-600">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+        <div id="queueSuccessDetails">
+            <!-- Queue success details will be loaded here -->
+        </div>
+        <div class="flex space-x-3 mt-6">
+            <button onclick="closeQueueSuccessModal()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded transition-colors">
+                Close
+            </button>
+            <button onclick="trackTicketFromModal()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded transition-colors">
+                Track Progress
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentTicketId = null;
+let autoRefreshInterval = null;
+let isAutoRefresh = false;
+
+// Utility functions for UI feedback
+function showSuccess(message) {
+    showNotification(message, 'success');
+}
+
+function showError(message) {
+    showNotification(message, 'error');
+}
+
+function showLoading(message) {
+    // Create or update loading indicator
+    let loadingDiv = document.getElementById('loadingIndicator');
+    if (!loadingDiv) {
+        loadingDiv = document.createElement('div');
+        loadingDiv.id = 'loadingIndicator';
+        loadingDiv.className = 'fixed top-4 right-4 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-lg z-50';
+        document.body.appendChild(loadingDiv);
+    }
+    loadingDiv.innerHTML = `
+        <div class="flex items-center space-x-2">
+            <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+            <span>${message}</span>
+        </div>
+    `;
+    loadingDiv.style.display = 'block';
+}
+
+function hideLoading() {
+    const loadingDiv = document.getElementById('loadingIndicator');
+    if (loadingDiv) {
+        loadingDiv.style.display = 'none';
+    }
+}
+
+function showNotification(message, type = 'info') {
+    // Create notification element
+    const notification = document.createElement('div');
+    const bgColor = type === 'success' ? 'bg-green-600' : type === 'error' ? 'bg-red-600' : 'bg-blue-600';
+    
+    notification.className = `fixed top-4 right-4 ${bgColor} text-white px-4 py-2 rounded-lg shadow-lg z-50 transform transition-all duration-300 translate-x-full`;
+    notification.innerHTML = `
+        <div class="flex items-center space-x-2">
+            <span>${message}</span>
+            <button onclick="this.parentElement.parentElement.remove()" class="text-white hover:text-gray-200">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    // Animate in
+    setTimeout(() => {
+        notification.classList.remove('translate-x-full');
+    }, 100);
+    
+    // Auto-remove after 5 seconds
+    setTimeout(() => {
+        if (notification.parentElement) {
+            notification.classList.add('translate-x-full');
+            setTimeout(() => {
+                if (notification.parentElement) {
+                    notification.remove();
+                }
+            }, 300);
+        }
+    }, 5000);
+}
+
+async function joinQueue(vendorId) {
+    const nameInput = document.getElementById(`name-${vendorId}`);
+    const errorDiv = document.getElementById(`error-${vendorId}`);
+    const customerName = nameInput.value.trim();
+    
+    // Clear previous errors
+    clearInputError(vendorId);
+    
+    // Validate input
+    if (!customerName) {
+        showInputError(vendorId, 'Please enter your name to join the queue');
+        return;
+    }
+    
+    if (customerName.length < 2) {
+        showInputError(vendorId, 'Name must be at least 2 characters long');
+        return;
+    }
+    
+    try {
+        showLoading('Joining queue...');
+        
+        const response = await fetch('/api/join/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                vendor_id: vendorId,
+                customer_name: customerName
+            })
+        });
+        
+        const data = await response.json();
+        hideLoading();
+        
+        if (response.ok) {
+            nameInput.value = '';
+            showSuccess(`✅ Queue joined! Ticket #${data.position}`);
+            currentTicketId = data.id;
+            refreshLiveBoard();
+            
+            // Show ticket details in modal
+            showQueueSuccessModal(data);
+        } else {
+            showError(data.error || 'Failed to join queue');
+        }
+    } catch (error) {
+        hideLoading();
+        showError('Network error. Please try again.');
+    }
+}
+
+function showInputError(vendorId, message) {
+    const nameInput = document.getElementById(`name-${vendorId}`);
+    const errorDiv = document.getElementById(`error-${vendorId}`);
+    
+    nameInput.classList.remove('border-gray-300', 'focus:ring-blue-500');
+    nameInput.classList.add('border-red-500', 'focus:ring-red-500');
+    errorDiv.textContent = message;
+    errorDiv.classList.remove('hidden');
+    
+    // Focus on the input
+    nameInput.focus();
+}
+
+function clearInputError(vendorId) {
+    const nameInput = document.getElementById(`name-${vendorId}`);
+    const errorDiv = document.getElementById(`error-${vendorId}`);
+    
+    nameInput.classList.remove('border-red-500', 'focus:ring-red-500');
+    nameInput.classList.add('border-gray-300', 'focus:ring-blue-500');
+    errorDiv.classList.add('hidden');
+}
+
+// Add event listeners to clear errors when user starts typing
+document.addEventListener('DOMContentLoaded', function() {
+    // Add input event listeners for all name inputs
+    document.querySelectorAll('[id^="name-"]').forEach(input => {
+        input.addEventListener('input', function() {
+            const vendorId = this.id.replace('name-', '');
+            clearInputError(vendorId);
+        });
+        
+        // Also clear error on Enter key
+        input.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                const vendorId = this.id.replace('name-', '');
+                joinQueue(parseInt(vendorId));
+            }
+        });
+    });
+    
+    refreshLiveBoard();
+    
+    // Start auto-refresh after 1 second
+    setTimeout(() => {
+        toggleAutoRefresh();
+    }, 1000);
+});
+
+async function checkQueueStatus() {
+    const ticketId = document.getElementById('ticketIdInput').value.trim();
+    
+    if (!ticketId) {
+        showError('Please enter a ticket ID');
+        return;
+    }
+    
+    try {
+        showLoading('Checking status...');
+        
+        const response = await fetch(`/api/ticket/${ticketId}/`);
+        hideLoading();
+        
+        if (response.ok) {
+            window.location.href = `/status/${ticketId}/`;
+        } else {
+            showError('Ticket not found');
+        }
+    } catch (error) {
+        hideLoading();
+        showError('Network error. Please try again.');
+    }
+}
+
+// Live Board Functions
+async function refreshLiveBoard() {
+    try {
+        const response = await fetch('/api/live-board/');
+        const data = await response.json();
+        
+        if (response.ok) {
+            updateLiveBoardDisplay(data.active_tickets);
+        }
+    } catch (error) {
+        console.error('Error refreshing live board:', error);
+    }
+}
+
+function updateLiveBoardDisplay(tickets) {
+    const activeTicketsList = document.getElementById('activeTicketsList');
+    const totalTickets = document.getElementById('totalTickets');
+    const nowServing = document.getElementById('nowServing');
+    
+    totalTickets.textContent = tickets.length;
+    nowServing.textContent = tickets.filter(t => t.status === 'called').length;
+    
+    activeTicketsList.innerHTML = '';
+    
+    if (tickets.length === 0) {
+        activeTicketsList.innerHTML = '<div class="text-gray-400 text-sm text-center py-4">No active tickets</div>';
+        return;
+    }
+    
+    // Group by vendor
+    const vendorGroups = {};
+    tickets.forEach(ticket => {
+        if (!vendorGroups[ticket.vendor_name]) {
+            vendorGroups[ticket.vendor_name] = [];
+        }
+        vendorGroups[ticket.vendor_name].push(ticket);
+    });
+    
+    Object.entries(vendorGroups).forEach(([vendorName, vendorTickets]) => {
+        const vendorDiv = document.createElement('div');
+        vendorDiv.className = 'mb-3';
+        vendorDiv.id = `vendor-section-${vendorName.toLowerCase().replace(/\s+/g, '-')}`;
+        
+        const vendorHeader = document.createElement('div');
+        vendorHeader.className = 'text-xs font-semibold text-gray-300 mb-2 cursor-pointer hover:text-white transition-colors px-2 py-1 rounded hover:bg-gray-600';
+        vendorHeader.textContent = vendorName.toUpperCase();
+        vendorHeader.title = 'Click to scroll to this vendor';
+        vendorHeader.onclick = () => scrollToVendor(vendorName);
+        vendorDiv.appendChild(vendorHeader);
+        
+        vendorTickets.forEach(ticket => {
+            const ticketDiv = document.createElement('div');
+            ticketDiv.className = `p-3 rounded transition-colors mb-2 ${
+                ticket.status === 'called' ? 'bg-green-500' : 'bg-gray-600'
+            }`;
+            ticketDiv.setAttribute('data-ticket-id', ticket.id);
+            
+            // Status icon
+            const statusIcon = ticket.status === 'called' ? 'phone-call' : 'clock';
+            const statusColor = ticket.status === 'called' ? 'text-green-200' : 'text-blue-200';
+            
+            // Generate quick action buttons based on current status
+            let actionButtons = '';
+            if (ticket.status === 'waiting') {
+                actionButtons = `
+                    <button onclick="quickUpdateStatus('${ticket.id}', 'called')" 
+                            class="w-8 h-8 bg-green-500 hover:bg-green-600 text-white rounded-full flex items-center justify-center transition-colors" title="Call Customer">
+                        <i data-lucide="phone" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="quickUpdateStatus('${ticket.id}', 'cancelled')" 
+                            class="w-8 h-8 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center transition-colors" title="Cancel Ticket">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                `;
+            } else if (ticket.status === 'called') {
+                actionButtons = `
+                    <button onclick="quickUpdateStatus('${ticket.id}', 'served')" 
+                            class="w-8 h-8 bg-blue-500 hover:bg-blue-600 text-white rounded-full flex items-center justify-center transition-colors" title="Mark as Served">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="quickUpdateStatus('${ticket.id}', 'no_show')" 
+                            class="w-8 h-8 bg-orange-500 hover:bg-orange-600 text-white rounded-full flex items-center justify-center transition-colors" title="Mark No Show">
+                        <i data-lucide="user-x" class="w-4 h-4"></i>
+                    </button>
+                `;
+            }
+            
+            ticketDiv.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3 flex-1 min-w-0">
+                        <div class="flex items-center space-x-2">
+                            <span class="font-mono font-bold text-white text-lg">#${ticket.position}</span>
+                            <i data-lucide="${statusIcon}" class="w-4 h-4 ${statusColor}"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm text-white truncate" title="${ticket.customer_name || 'Anonymous'}">
+                                ${ticket.customer_name || 'Anonymous'}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2 flex-shrink-0">
+                        ${actionButtons}
+                        <button onclick="showTicketDetails('${ticket.id}')" 
+                                class="w-8 h-8 text-gray-300 hover:text-white rounded-full flex items-center justify-center transition-colors" title="View Details">
+                            <i data-lucide="info" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            vendorDiv.appendChild(ticketDiv);
+        });
+        
+        activeTicketsList.appendChild(vendorDiv);
+    });
+    
+    // Re-initialize Lucide icons
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
+}
+
+async function showTicketDetails(ticketId) {
+    try {
+        const [ticketResponse, logsResponse] = await Promise.all([
+            fetch(`/api/ticket/${ticketId}/`),
+            fetch(`/api/ticket/${ticketId}/logs/`)
+        ]);
+        
+        const ticket = await ticketResponse.json();
+        const logs = await logsResponse.json();
+        
+        if (ticketResponse.ok && logsResponse.ok) {
+            displayTicketModal(ticket, logs.logs);
+        }
+    } catch (error) {
+        showError('Error loading ticket details');
+    }
+}
+
+function displayTicketModal(ticket, logs) {
+    const modal = document.getElementById('ticketModal');
+    const details = document.getElementById('ticketDetails');
+    
+    const statusColor = ticket.status === 'called' ? 'text-green-600' : 
+                       ticket.status === 'served' ? 'text-blue-600' : 
+                       ticket.status === 'cancelled' ? 'text-red-600' : 
+                       ticket.status === 'no_show' ? 'text-orange-600' : 'text-blue-600';
+    
+    details.innerHTML = `
+        <div class="space-y-4">
+            <!-- Prominent Ticket Number -->
+            <div class="text-center mb-6">
+                <div class="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <span class="text-3xl font-bold text-blue-600">#${ticket.position}</span>
+                </div>
+                <h3 class="text-lg font-semibold text-gray-800">Ticket #${ticket.position}</h3>
+                <p class="text-sm ${statusColor} font-medium">${ticket.status_display}</p>
+            </div>
+            
+            <!-- Ticket Information -->
+            <div class="bg-gray-50 rounded-lg p-4">
+                <div class="grid grid-cols-2 gap-4 text-sm">
+                    <div><strong>Vendor:</strong><br>${ticket.vendor_name}</div>
+                    <div><strong>Customer:</strong><br>${ticket.customer_name || 'Anonymous'}</div>
+                    <div><strong>Wait Time:</strong><br>${ticket.estimated_wait_time} min</div>
+                    <div><strong>Position Ahead:</strong><br>${ticket.queue_position_ahead}</div>
+                </div>
+            </div>
+            
+            <div class="border-t pt-4">
+                <h4 class="font-semibold mb-2">Activity Log</h4>
+                <div class="max-h-40 overflow-y-auto space-y-2">
+                    ${logs.length > 0 ? logs.map(log => `
+                        <div class="text-xs p-2 bg-gray-50 rounded">
+                            <div class="font-medium">${log.action}</div>
+                            <div class="text-gray-500">${new Date(log.timestamp).toLocaleString()}</div>
+                            ${log.notes ? `<div class="text-gray-600 mt-1">${log.notes}</div>` : ''}
+                        </div>
+                    `).join('') : '<p class="text-gray-500 text-sm">No activity recorded yet</p>'}
+                </div>
+            </div>
+            
+            <div class="border-t pt-4 space-y-2">
+                <h4 class="font-semibold mb-2">Admin Actions</h4>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <button onclick="updateTicketStatus('${ticket.id}', 'called')" class="bg-green-600 hover:bg-green-700 text-white p-2 rounded transition-colors">Call</button>
+                    <button onclick="updateTicketStatus('${ticket.id}', 'served')" class="bg-blue-600 hover:bg-blue-700 text-white p-2 rounded transition-colors">Served</button>
+                    <button onclick="updateTicketStatus('${ticket.id}', 'cancelled')" class="bg-red-600 hover:bg-red-700 text-white p-2 rounded transition-colors">Cancel</button>
+                    <button onclick="updateTicketStatus('${ticket.id}', 'no_show')" class="bg-orange-600 hover:bg-orange-700 text-white p-2 rounded transition-colors">No Show</button>
+                </div>
+            </div>
+            
+            <!-- Ticket ID Footer -->
+            <div class="border-t pt-3 text-center">
+                <button onclick="copyTicketId('${ticket.id}')" 
+                        class="text-xs text-gray-400 hover:text-gray-600 transition-colors cursor-pointer font-mono"
+                        title="Click to copy ticket ID">
+                    ID: ${ticket.id}
+                </button>
+            </div>
+        </div>
+    `;
+    
+    modal.classList.remove('hidden');
+}
+
+async function quickUpdateStatus(ticketId, newStatus) {
+    try {
+        const response = await fetch(`/api/ticket/${ticketId}/update-status/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                status: newStatus,
+                notes: `Quick action: ${newStatus}`
+            })
+        });
+        
+        if (response.ok) {
+            const statusMessages = {
+                'called': '📞 Customer called',
+                'served': '✅ Customer served', 
+                'cancelled': '❌ Ticket cancelled',
+                'no_show': '👻 Customer no show'
+            };
+            showSuccess(statusMessages[newStatus] || `Status updated to ${newStatus}`);
+            refreshLiveBoard();
+        } else {
+            showError('Failed to update ticket status');
+        }
+    } catch (error) {
+        showError('Error updating ticket status');
+    }
+}
+
+async function updateTicketStatus(ticketId, newStatus) {
+    try {
+        const notes = prompt(`Update ticket status to ${newStatus}. Add notes (optional):`) || '';
+        
+        const response = await fetch(`/api/ticket/${ticketId}/update-status/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                status: newStatus,
+                notes: notes
+            })
+        });
+        
+        if (response.ok) {
+            showSuccess(`Ticket status updated to ${newStatus}`);
+            closeTicketModal();
+            refreshLiveBoard();
+        } else {
+            showError('Failed to update ticket status');
+        }
+    } catch (error) {
+        showError('Error updating ticket status');
+    }
+}
+
+function closeTicketModal() {
+    document.getElementById('ticketModal').classList.add('hidden');
+}
+
+async function copyTicketId(ticketId) {
+    try {
+        await navigator.clipboard.writeText(ticketId);
+        
+        // Show success feedback
+        showSuccess('📋 Ticket ID copied to clipboard!');
+        
+        // Temporarily change button text to show feedback
+        const button = event.target;
+        const originalText = button.textContent;
+        button.textContent = 'Copied!';
+        button.classList.add('text-green-500');
+        
+        setTimeout(() => {
+            button.textContent = originalText;
+            button.classList.remove('text-green-500');
+        }, 2000);
+        
+    } catch (err) {
+        // Fallback for browsers that don't support clipboard API
+        const textArea = document.createElement('textarea');
+        textArea.value = ticketId;
+        document.body.appendChild(textArea);
+        textArea.select();
+        
+        try {
+            document.execCommand('copy');
+            showSuccess('📋 Ticket ID copied to clipboard!');
+        } catch (fallbackErr) {
+            showError('Failed to copy ticket ID');
+        }
+        
+        document.body.removeChild(textArea);
+    }
+}
+
+function showQueueSuccessModal(ticketData) {
+    const modal = document.getElementById('queueSuccessModal');
+    const details = document.getElementById('queueSuccessDetails');
+    
+    const estimatedTime = ticketData.estimated_wait_time || 0;
+    const waitMessage = estimatedTime > 0 ? `${estimatedTime} minutes` : 'Soon';
+    
+    details.innerHTML = `
+        <div class="text-center mb-6">
+            <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span class="text-2xl font-bold text-green-600">#${ticketData.position}</span>
+            </div>
+            <p class="text-gray-600 mb-2">Your ticket number is <strong>#${ticketData.position}</strong></p>
+            <p class="text-sm text-gray-500">for <strong>${ticketData.vendor_name}</strong></p>
+        </div>
+        
+        <div class="bg-gray-50 rounded-lg p-4 mb-4">
+            <div class="grid grid-cols-2 gap-4 text-sm">
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-blue-600">${ticketData.queue_position_ahead}</div>
+                    <div class="text-gray-500">People ahead</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-green-600">${waitMessage}</div>
+                    <div class="text-gray-500">Estimated wait</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="text-xs text-gray-500 text-center">
+            <p>Stay nearby! We'll call you when it's your turn.</p>
+            <p class="mt-1">Ticket ID: ${ticketData.id}</p>
+        </div>
+    `;
+    
+    modal.classList.remove('hidden');
+    
+    // Auto-scroll to vendor section in live board
+    setTimeout(() => {
+        scrollToVendor(ticketData.vendor_name);
+    }, 500);
+}
+
+function closeQueueSuccessModal() {
+    document.getElementById('queueSuccessModal').classList.add('hidden');
+}
+
+function trackTicketFromModal() {
+    if (currentTicketId) {
+        // Close the modal and scroll to the ticket in live board
+        closeQueueSuccessModal();
+        
+        // Highlight the ticket in the live board
+        setTimeout(() => {
+            const ticketElements = document.querySelectorAll('[data-ticket-id]');
+            ticketElements.forEach(el => {
+                if (el.dataset.ticketId === currentTicketId) {
+                    el.classList.add('ring-2', 'ring-blue-400', 'ring-opacity-75');
+                    setTimeout(() => {
+                        el.classList.remove('ring-2', 'ring-blue-400', 'ring-opacity-75');
+                    }, 3000);
+                }
+            });
+        }, 100);
+    }
+}
+
+function toggleLiveBoard() {
+    const panel = document.getElementById('liveBoardPanel');
+    const showBtn = document.getElementById('showLiveBoardBtn');
+    
+    if (panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+        showBtn.classList.add('hidden');
+    } else {
+        panel.classList.add('hidden');
+        showBtn.classList.remove('hidden');
+    }
+}
+
+function toggleAutoRefresh() {
+    const btn = document.getElementById('autoRefreshBtn');
+    
+    if (isAutoRefresh) {
+        clearInterval(autoRefreshInterval);
+        isAutoRefresh = false;
+        btn.innerHTML = '<i data-lucide="play" class="w-4 h-4 inline mr-1"></i> Auto-Refresh: OFF';
+        btn.className = 'w-full bg-gray-600 hover:bg-gray-700 text-white py-2 px-3 rounded text-sm transition-colors';
+    } else {
+        autoRefreshInterval = setInterval(refreshLiveBoard, 3000);
+        isAutoRefresh = true;
+        btn.innerHTML = '<i data-lucide="pause" class="w-4 h-4 inline mr-1"></i> Auto-Refresh: ON';
+        btn.className = 'w-full bg-green-600 hover:bg-green-700 text-white py-2 px-3 rounded text-sm transition-colors';
+    }
+    
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
+}
+
+function scrollToVendor(vendorName) {
+    const vendorId = `vendor-section-${vendorName.toLowerCase().replace(/\s+/g, '-')}`;
+    const vendorElement = document.getElementById(vendorId);
+    const activeTicketsList = document.getElementById('activeTicketsList');
+    
+    if (vendorElement && activeTicketsList) {
+        // Calculate the position relative to the scrollable container
+        const containerRect = activeTicketsList.getBoundingClientRect();
+        const elementRect = vendorElement.getBoundingClientRect();
+        const relativeTop = elementRect.top - containerRect.top + activeTicketsList.scrollTop;
+        
+        // Smooth scroll to the vendor section
+        activeTicketsList.scrollTo({
+            top: relativeTop - 20, // Add some padding from the top
+            behavior: 'smooth'
+        });
+        
+        // Visual feedback - briefly highlight the vendor header
+        const vendorHeader = vendorElement.querySelector('div');
+        if (vendorHeader) {
+            vendorHeader.classList.add('bg-blue-600', 'text-white');
+            setTimeout(() => {
+                vendorHeader.classList.remove('bg-blue-600', 'text-white');
+            }, 1000);
+        }
+    }
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Handle Enter key in ticket ID input
+document.getElementById('ticketIdInput').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+        checkQueueStatus();
+    }
+});
+
+// Initialize live board on page load
+document.addEventListener('DOMContentLoaded', function() {
+    refreshLiveBoard();
+    
+    // Start auto-refresh after 1 second
+    setTimeout(() => {
+        toggleAutoRefresh();
+    }, 1000);
+});
+</script>
+{% endblock %}
